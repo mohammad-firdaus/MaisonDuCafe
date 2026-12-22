@@ -8,7 +8,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     $fullName = mysqli_real_escape_string($conn, $data['fullName']);
     $email = mysqli_real_escape_string($conn, $data['email']);
-    $password = mysqli_real_escape_string($conn, $data['password']);
+    $password = $data['password'] ?? ''; // not escaped: only its hash goes into the query
     $phone = mysqli_real_escape_string($conn, $data['phone'] ?? '');
     $address = mysqli_real_escape_string($conn, $data['address'] ?? '');
     
@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     
     // Validate password
-    if (!preg_match('/^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#])[A-Za-z\d@$!%*?&#]{6,8}$/', $password)) {
+    if (!preg_match('/^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#])[A-Za-z\d@$!%*?&#]{6,8}$/D', $password)) {
         echo json_encode(['success' => false, 'message' => 'Password does not meet requirements']);
         exit;
     }
@@ -33,12 +33,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     
-    // Store password in plain text (no hashing)
-    $plainPassword = $password;
+    // Hash the password; the plain text is never stored
+    $passwordHash = password_hash($password, PASSWORD_DEFAULT);
     
     // Insert user
     $sql = "INSERT INTO users (full_name, email, password, phone, address, role) 
-            VALUES ('$fullName', '$email', '$plainPassword', '$phone', '$address', 'member')";
+            VALUES ('$fullName', '$email', '$passwordHash', '$phone', '$address', 'member')";
     
     if (mysqli_query($conn, $sql)) {
         echo json_encode(['success' => true, 'message' => 'Registration successful']);
