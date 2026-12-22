@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     
     // Validate password
-    if (!preg_match('/^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#])[A-Za-z\d@$!%*?&#]{6,8}$/D', $password)) {
+    if (!preg_match('/^(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#])[A-Za-z\d@$!%*?&#]{6,8}$/', $password)) {
         echo json_encode(['success' => false, 'message' => 'Password does not meet requirements']);
         exit;
     }
@@ -33,12 +33,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     
-    // Hash the password; the plain text is never stored
-    $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+    // Hash the password before storing it
+    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
     
     // Insert user
     $sql = "INSERT INTO users (full_name, email, password, phone, address, role) 
-            VALUES ('$fullName', '$email', '$passwordHash', '$phone', '$address', 'member')";
+            VALUES ('$fullName', '$email', '$hashedPassword', '$phone', '$address', 'member')";
     
     if (mysqli_query($conn, $sql)) {
         echo json_encode(['success' => true, 'message' => 'Registration successful']);
@@ -47,6 +47,3 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 ?>
-
-
-//testing push code baharu

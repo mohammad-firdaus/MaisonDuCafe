@@ -41,9 +41,15 @@ if ($user = mysqli_fetch_assoc($result)) {
     |--------------------------------------------------------------------------
     | PASSWORD CHECK
     |--------------------------------------------------------------------------
-    | The database stores a hash, so compare with password_verify()
+    | New accounts store a hash. Accounts created before hashing was added
+    | still hold plain text, so those are compared directly.
     */
-    if (!password_verify($password, $user['password'])) {
+    $isHashed = !empty(password_get_info($user['password'])['algo']);
+    $passwordOk = $isHashed
+        ? password_verify($password, $user['password'])
+        : hash_equals($user['password'], $password);
+
+    if (!$passwordOk) {
         echo json_encode(['success' => false, 'message' => 'Invalid email or password']);
         exit;
     }
