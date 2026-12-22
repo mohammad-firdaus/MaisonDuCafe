@@ -41,10 +41,9 @@ if ($user = mysqli_fetch_assoc($result)) {
     |--------------------------------------------------------------------------
     | PASSWORD CHECK
     |--------------------------------------------------------------------------
-    | If still using plain text (temporary):
-    | replace this later with password_verify()
+    | The database stores a hash, so compare with password_verify()
     */
-    if ($user['password'] !== $password) {
+    if (!password_verify($password, $user['password'])) {
         echo json_encode(['success' => false, 'message' => 'Invalid email or password']);
         exit;
     }
