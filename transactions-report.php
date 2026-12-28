@@ -1,5 +1,6 @@
 <?php
 require_once 'config.php';
+require_once __DIR__ . '/transaction_queries.php';
 
 // Admin only
 if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] !== 'admin') {
@@ -9,35 +10,16 @@ if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] !== 'admin') {
 $filter = $_GET['filter'] ?? 'all';
 
 // Fetch transactions
-$query = "SELECT t.*, u.full_name 
-          FROM transactions t
-          JOIN users u ON t.user_id = u.id";
-
-switch ($filter) {
-    case 'daily':
-        $query .= " WHERE DATE(t.created_at) = CURDATE()";
-        break;
-    case 'weekly':
-        $query .= " WHERE YEARWEEK(t.created_at, 1) = YEARWEEK(CURDATE(), 1)";
-        break;
-    case 'monthly':
-        $query .= " WHERE MONTH(t.created_at) = MONTH(CURDATE()) 
-                    AND YEAR(t.created_at) = YEAR(CURDATE())";
-        break;
-}
-
-$query .= " ORDER BY t.created_at DESC";
-$result = mysqli_query($conn, $query);
+$transactions = fetchTransactions($conn, $filter);
 
 // ===== Summary =====
 $totalRevenue = 0;
 $totalRecords = 0;
 
-while ($row = mysqli_fetch_assoc($result)) {
+foreach ($transactions as $row) {
     $totalRevenue += $row['total'];
     $totalRecords++;
 }
-mysqli_data_seek($result, 0);
 ?>
 
 <!DOCTYPE html>
@@ -190,11 +172,7 @@ mysqli_data_seek($result, 0);
         <tbody>
             <?php
             $i = 1;
-            while ($t = mysqli_fetch_assoc($result)):
-                $itemsQ = mysqli_query(
-                    $conn,
-                    "SELECT * FROM transaction_items WHERE transaction_id = {$t['id']}"
-                );
+            foreach ($transactions as $t):
             ?>
                 <tr class="transaction-row">
                     <td><?= $i++ ?></td>
@@ -217,7 +195,7 @@ mysqli_data_seek($result, 0);
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php while ($item = mysqli_fetch_assoc($itemsQ)): ?>
+                                <?php foreach ($t['items'] as $item): ?>
                                     <tr>
                                         <td><?= htmlspecialchars($item['product_name']) ?></td>
                                         <td class="text-right"><?= number_format($item['product_price'], 2) ?></td>
@@ -226,12 +204,12 @@ mysqli_data_seek($result, 0);
                                             <?= number_format($item['product_price'] * $item['quantity'], 2) ?>
                                         </td>
                                     </tr>
-                                <?php endwhile; ?>
+                                <?php endforeach; ?>
                             </tbody>
                         </table>
                     </td>
                 </tr>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
         </tbody>
     </table>
 
