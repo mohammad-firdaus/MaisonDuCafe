@@ -1,6 +1,37 @@
 <?php
 ob_start();
 require_once '../config.php';
+require_once __DIR__ . '/../transaction_queries.php';
+
+// Shape one fetchTransactions() row for the JSON response
+function formatTransaction($row)
+{
+    $items = [];
+    foreach ($row['items'] as $item) {
+        $items[] = [
+            'product_id' => $item['product_id'],
+            'product_name' => $item['product_name'],
+            'product_description' => $item['product_description'],
+            'product_price' => (float)$item['product_price'],
+            'quantity' => (int)$item['quantity']
+        ];
+    }
+
+    return [
+        'transaction_id' => $row['transaction_id'],
+        'user_id' => $row['user_id'],
+        'customer_name' => $row['full_name'],
+        'customer_email' => $row['email'],
+        'subtotal' => (float)$row['subtotal'],
+        'tax' => (float)$row['tax'],
+        'total' => (float)$row['total'],
+        'payment_method' => $row['payment_method'],
+        'payment_details' => $row['payment_details'] ?? '{}',
+        'status' => $row['status'],
+        'created_at' => $row['created_at'],
+        'items' => $items
+    ];
+}
 
 header('Content-Type: application/json');
 
@@ -66,48 +97,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 } elseif ($_SERVER['REQUEST_METHOD'] === 'GET') {
     // Get specific transaction by ID
     if (isset($_GET['id'])) {
-        $transactionId = mysqli_real_escape_string($conn, $_GET['id']);
+        $found = fetchTransactions($conn, 'all', null, $_GET['id']);
 
-        $sql = "SELECT t.*, u.full_name, u.email 
-                FROM transactions t 
-                JOIN users u ON t.user_id = u.id 
-                WHERE t.transaction_id = '$transactionId'";
-
-        $result = mysqli_query($conn, $sql);
-
-        if ($row = mysqli_fetch_assoc($result)) {
-            // Get transaction items
-            $itemsSql = "SELECT * FROM transaction_items WHERE transaction_id = " . $row['id'];
-            $itemsResult = mysqli_query($conn, $itemsSql);
-            $items = [];
-
-            while ($item = mysqli_fetch_assoc($itemsResult)) {
-                $items[] = [
-                    'product_id' => $item['product_id'],
-                    'product_name' => $item['product_name'],
-                    'product_description' => $item['product_description'],
-                    'product_price' => (float)$item['product_price'],
-                    'quantity' => (int)$item['quantity']
-                ];
-            }
-
-            $transaction = [
-                'transaction_id' => $row['transaction_id'],
-                'user_id' => $row['user_id'],
-                'customer_name' => $row['full_name'],
-                'customer_email' => $row['email'],
-                'subtotal' => (float)$row['subtotal'],
-                'tax' => (float)$row['tax'],
-                'total' => (float)$row['total'],
-                'payment_method' => $row['payment_method'],
-                'payment_details' => $row['payment_details'] ?? '{}',
-                'status' => $row['status'],
-                'created_at' => $row['created_at'],
-                'items' => $items
-            ];
-
+        if ($found) {
             ob_clean();
-            echo json_encode(['success' => true, 'transaction' => $transaction]);
+            echo json_encode(['success' => true, 'transaction' => formatTransaction($found[0])]);
         } else {
             ob_clean();
             echo json_encode(['success' => false, 'message' => 'Transaction not found']);
@@ -131,73 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $userId = !$all && isset($_SESSION['user_id']) ? $_SESSION['user_id'] : null;
     $filter = $_GET['filter'] ?? 'all';
 
-    $sql = "SELECT t.*, u.full_name, u.email 
-            FROM transactions t 
-            JOIN users u ON t.user_id = u.id ";
-
-    if ($userId) {
-        $sql .= " WHERE t.user_id = " . (int)$userId;
-    }
-
-    // Add date filter
-    switch ($filter) {
-        case 'daily':
-            $sql .= ($userId ? " AND" : " WHERE") . " DATE(t.created_at) = CURDATE()";
-            break;
-
-        case 'weekly':
-            $sql .= ($userId ? " AND" : " WHERE") . "
-            YEARWEEK(t.created_at, 1) = YEARWEEK(CURDATE(), 1)";
-            break;
-
-        case 'monthly':
-            $sql .= ($userId ? " AND" : " WHERE") . "
-            MONTH(t.created_at) = MONTH(CURDATE()) 
-            AND YEAR(t.created_at) = YEAR(CURDATE())";
-            break;
-
-        default:
-            // all → no filter
-            break;
-    }
-
-
-    $sql .= " ORDER BY t.created_at DESC";
-
-    $result = mysqli_query($conn, $sql);
-    $transactions = [];
-
-    while ($row = mysqli_fetch_assoc($result)) {
-        // Get transaction items
-        $itemsSql = "SELECT * FROM transaction_items WHERE transaction_id = " . $row['id'];
-        $itemsResult = mysqli_query($conn, $itemsSql);
-        $items = [];
-
-        while ($item = mysqli_fetch_assoc($itemsResult)) {
-            $items[] = [
-                'product_id' => $item['product_id'],
-                'product_name' => $item['product_name'],
-                'product_description' => $item['product_description'],
-                'product_price' => (float)$item['product_price'],
-                'quantity' => (int)$item['quantity']
-            ];
-        }
-
-        $transactions[] = [
-            'transaction_id' => $row['transaction_id'],
-            'user_id' => $row['user_id'],
-            'customer_name' => $row['full_name'],
-            'customer_email' => $row['email'],
-            'subtotal' => (float)$row['subtotal'],
-            'tax' => (float)$row['tax'],
-            'total' => (float)$row['total'],
-            'payment_method' => $row['payment_method'],
-            'payment_details' => $row['payment_details'] ?? '{}',
-            'status' => $row['status'],
-            'created_at' => $row['created_at'],
-            'items' => $items
-        ];
-    }
+    $transactions = array_map('formatTransaction', fetchTransactions($conn, $filter, $userId));
 
     ob_clean();
     echo json_encode(['success' => true, 'transactions' => $transactions]);
